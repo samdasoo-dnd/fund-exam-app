@@ -230,6 +230,69 @@ def generate_similar(api_key: str, q: dict, count: int = 3) -> dict:
     raise _final_error(errors)
 
 
+CONCEPT_PROMPT = """너는 금융투자협회 '펀드투자권유자문인력' 시험을 준비하는 수험생의 학습 도우미다.
+아래 문항 하나를 **운전하면서 귀로만 듣는** 짧은 개념 음성으로 바꿔라.
+
+[문항]
+과목: {subject}
+영역: {unit}
+발문: {stem}
+정답: {answer_text}
+해설: {explanation}
+
+[조건]
+1. 2~3문장, 90단어 이내. 말로 읽었을 때 자연스러운 구어체(~입니다/~예요)로 쓴다.
+2. 첫 문장은 "무엇을 묻는 문제인지", 둘째 문장은 "핵심 개념", 마지막 문장은 "시험에서 주의할 점"을 담는다.
+3. 기호·괄호·따옴표·영문 약어 나열·표는 쓰지 않는다. 숫자는 꼭 필요한 것만 말로 풀어 쓴다.
+4. 인사말, "네", "물론입니다", 제목, 목록, 메타 설명을 붙이지 말고 요약문만 출력한다.
+5. 해설에 없는 법조문·수치를 지어내지 마라. 해설이 짧으면 그 범위 안에서만 요약한다.
+
+요약문:"""
+
+
+def _first_text(data: dict) -> tuple[str, str]:
+    cands = data.get("candidates") or []
+    if not cands:
+        raise AIError("AI가 응답을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502,
+                      retryable=True)
+    parts = (cands[0].get("content") or {}).get("parts") or []
+    return "".join(p.get("text", "") for p in parts), cands[0].get("finishReason") or ""
+
+
+def concept_script(api_key: str, q: dict, budget: float = 9.0,
+                   per_request: float = 6.0) -> dict:
+    """문항 하나를 2~3문장 구어체 핵심 개념 스크립트로 만든다 (모델 폴백 체인)."""
+    prompt = CONCEPT_PROMPT.format(
+        subject=q.get("subject") or "제1과목 펀드일반",
+        unit=q.get("unit") or "",
+        stem=(q.get("stem") or "")[:600],
+        answer_text=(q.get("answer_text") or "")[:300],
+        explanation=(q.get("explanation") or "")[:900],
+    )
+    body = {
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.5, "maxOutputTokens": 512},
+    }
+    deadline = time.monotonic() + budget
+    errors: list[AIError] = []
+    for model in MODEL_CANDIDATES:
+        left = deadline - time.monotonic()
+        if left < 1.5:
+            break
+        try:
+            data = _post(model, api_key, body, timeout=min(per_request, left))
+            txt, finish = _first_text(data)
+            txt = " ".join(txt.split()).strip().strip('"')
+            if not txt:
+                raise AIError("AI 응답이 비어 있습니다.", 502, retryable=True)
+            return {"script": txt[:600], "model": model, "truncated": finish == "MAX_TOKENS"}
+        except AIError as exc:
+            if not exc.retryable:
+                raise
+            errors.append(exc)
+    raise _final_error(errors)
+
+
 def check_key(api_key: str) -> dict:
     """키가 실제로 동작하는지 가볍게 확인한다 (모델 목록 조회)."""
     req = urllib.request.Request(
