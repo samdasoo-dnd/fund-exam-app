@@ -399,7 +399,7 @@ body.player-open { overflow: hidden; }
   padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
   background:
     radial-gradient(700px 420px at 50% -10%, rgba(56,189,248,.16), transparent 60%),
-    #050f22; color: var(--ink);
+    #050f22; color: var(--ink); overflow: hidden;
 }
 .player-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pclose {
@@ -409,10 +409,11 @@ body.player-open { overflow: hidden; }
 }
 .pclose.on { color: var(--accent); border-color: rgba(56,189,248,.55); background: rgba(56,189,248,.16); }
 .pcount { font-size: 14px; color: var(--ink-dim); font-variant-numeric: tabular-nums; letter-spacing: .05em; }
-.player-body { flex: 1; display: flex; flex-direction: column; gap: 12px; justify-content: center; min-height: 0; }
+.player-body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; justify-content: center; min-height: 0; overflow: hidden; }
 .pmeta { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .pscript {
-  flex: 1; overflow-y: auto; font-size: 19px; line-height: 1.68; letter-spacing: -.01em;
+  flex: 1 1 auto; min-height: 0; width: 100%; max-width: 880px; margin: 0 auto;
+  overflow-y: auto; font-size: 19px; line-height: 1.68; letter-spacing: -.01em;
   color: #f2f8ff; padding: 2px; -webkit-overflow-scrolling: touch;
 }
 @media (min-width: 560px) { .pscript { font-size: 23px; } }
@@ -434,3 +435,12 @@ body.player-open { overflow: hidden; }
 .prate { padding: 9px 17px; border-radius: 99px; font-size: 13px; color: var(--ink-dim);
   border: 1px solid var(--line); background: rgba(15,34,64,.8); }
 .prate.active { background: rgba(56,189,248,.18); border-color: rgba(56,189,248,.5); color: #dff4ff; }
+
+@media (max-height: 780px) {
+  #modal-root .player { gap: 7px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .pscript { font-size: 17.5px; line-height: 1.55; }
+  .pbtn { height: 60px; font-size: 21px; }
+  .pbtn.main { height: 74px; font-size: 29px; }
+  .pbot { gap: 6px; }
+  .prate { padding: 7px 13px; }
+}
