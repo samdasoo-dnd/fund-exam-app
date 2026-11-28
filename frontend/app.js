@@ -28,7 +28,7 @@
   /* ---------------- 저장소 ---------------- */
   function defaultStore() {
     return {
-      attempts: [], wrong: {}, bookmarks: {}, settings: { immediate: false, geminiKey: "", showUnit: true },
+      attempts: [], wrong: {}, bookmarks: {}, settings: { immediate: false, geminiKey: "", showUnit: true, audio: { rate: 1.2, loop: true } },
       ai: { solved: 0, generated: 0, lastAt: null }, active: null,
       gap: { ans: {}, pos: {}, order: {}, last: null, updatedAt: null },
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
@@ -49,6 +49,7 @@
       if (!Array.isArray(d.gap.order[k])) delete d.gap.order[k];
     });
     d.settings = Object.assign(defaultStore().settings, raw.settings || {});
+    if (!d.settings.audio || typeof d.settings.audio !== "object") d.settings.audio = { rate: 1.2, loop: true };
     d.ai = Object.assign(defaultStore().ai, raw.ai || {});
     if (raw.createdAt) d.createdAt = raw.createdAt;
     if (raw.updatedAt) d.updatedAt = raw.updatedAt;
@@ -224,6 +225,7 @@
   var timerId = null;
 
   function setView(v) {
+    if (PL) listenClose();
     view = v;
     Array.prototype.forEach.call(document.querySelectorAll("#nav button"), function (b) {
       b.classList.toggle("active", b.getAttribute("data-view") === v);
@@ -314,6 +316,11 @@
       '<div class="stat"><b>' + (solved || 0) + '</b><span>응시 기록</span></div>' +
       '<div class="stat"><b>' + (solved ? avg + '점' : '-') + '</b><span>평균 점수</span></div>' +
       '</div></section>' +
+      '<button class="listen-banner' + (totalWrong ? "" : " off") + '"' + (totalWrong ? ' data-listen="all"' : ' disabled') + '>' +
+      '<span class="ic">🎧</span>' +
+      '<span class="txt"><b>오답 개념 듣기' + (totalWrong ? ' (' + totalWrong + '문제)' : '') + '</b>' +
+      '<span>' + (totalWrong ? '운전·이동 중에 귀로 복습 · 문제마다 자동 재생' : '오답노트에 문제가 쌓이면 여기서 바로 들을 수 있어요') + '</span></span>' +
+      (totalWrong ? '<em>▶</em>' : '') + '</button>' +
       '<div class="section-title"><h2>실전 모의고사</h2><span class="small muted">과목별 50% · 총 70점 이상 합격</span></div>' +
       '<div class="examgrid">' + cards + '</div>' +
       gapHomeSection() +
@@ -341,6 +348,9 @@
         ui.filterSubject = parts[0]; ui.filterUnit = parts[1]; ui.booksOnly = false;
         setView("wrong");
       });
+    });
+    app.querySelectorAll("[data-listen]").forEach(function (b) {
+      b.addEventListener("click", function () { listenStart(allWrongItems(), 0); });
     });
   }
 
@@ -636,6 +646,10 @@
   }
   function renderWrong() {
     var items = wrongItems();
+    var listenN = (function () {
+      var l = items.filter(function (q) { return !!D.wrong[q.id]; });
+      return (l.length ? l : items).length;
+    })();
     var subjChips = [{ k: "all", t: "전체" }].concat(SUBJECTS.map(function (s) { return { k: s.name, t: s.short }; }));
     var units = ui.filterSubject !== "all" ? UNITS[ui.filterSubject] : [];
     var unitChips = [{ k: "all", t: "영역 전체" }].concat(units.map(function (u) { return { k: u, t: u }; }));
@@ -666,6 +680,8 @@
 
     app.innerHTML = '' +
       '<div class="section-title"><h2>오답노트 & AI 약점 공략</h2><span class="small muted">' + items.length + '문항</span></div>' +
+      (items.length ? '<button class="listen-btn" id="listenBtn">🎧 <b>' + listenN + '문제</b> 개념 듣기' +
+        (ui.filterSubject !== "all" || ui.filterUnit !== "all" ? " (지금 목록)" : "") + '</button>' : '') +
       '<div class="toolbar">' + subjChips.map(function (c) {
         return '<button class="chip' + (ui.filterSubject === c.k ? " active" : "") + '" data-fs="' + esc(c.k) + '">' + esc(c.t) + '</button>';
       }).join("") + '</div>' +
@@ -698,6 +714,8 @@
     app.querySelectorAll("[data-ai]").forEach(function (b) {
       b.addEventListener("click", function () { openAi(b.dataset.ai); });
     });
+    var lb = $("#listenBtn");
+    if (lb) lb.addEventListener("click", function () { listenStart(listenList(), 0); });
     if (ui.ai) renderAiZone();
   }
   function lastAnswerOf(id) {
@@ -1114,7 +1132,7 @@
       '<button class="btn small ghost" id="resetBtn" style="color:var(--bad)">기록 초기화</button></div>' +
       '<input type="file" id="importFile" accept="application/json" class="hide" />' +
       '</div>' +
-      '<p class="tiny muted" style="margin-top:18px;text-align:center">펀드 모의고사 v1.1.3 · 모의고사 ' + (QS.length || 400) + '문항 + 틈새문제 ' + (GAP.length || 300) + '문항 · 펀드투자권유자문인력 100문항/120분 기준</p>';
+      '<p class="tiny muted" style="margin-top:18px;text-align:center">펀드 모의고사 v1.1.4 · 모의고사 ' + (QS.length || 400) + '문항 + 틈새문제 ' + (GAP.length || 300) + '문항 · 펀드투자권유자문인력 100문항/120분 기준</p>';
 
     $("#immediate").addEventListener("change", function (e) { D.settings.immediate = e.target.checked; save(); toast("즉시 채점 " + (e.target.checked ? "켜짐" : "꺼짐")); });
     $("#showUnit").addEventListener("change", function (e) { D.settings.showUnit = e.target.checked; save(); });
@@ -1164,6 +1182,353 @@
     });
   }
 
+  /* ---------------- 🎧 오답 개념 듣기 (운전 모드) ---------------- */
+  var PL = null;                 // 플레이어 상태 (열려 있을 때만 객체)
+  var RATES = [1.0, 1.2, 1.4];
+
+  function audioPrefs() {
+    if (!D.settings.audio || typeof D.settings.audio !== "object") D.settings.audio = { rate: 1.2, loop: true };
+    var r = Number(D.settings.audio.rate);
+    if (RATES.indexOf(r) < 0) r = 1.2;
+    D.settings.audio.rate = r;
+    if (typeof D.settings.audio.loop !== "boolean") D.settings.audio.loop = true;
+    return D.settings.audio;
+  }
+  function plainText(v) {
+    var d = document.createElement("div");
+    d.innerHTML = String(v == null ? "" : v);
+    return (d.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function speakRate(r) { return r >= 1.4 ? "+40%" : r >= 1.2 ? "+20%" : "+0%"; }
+  function answerTextOf(q) {
+    var o = (q.options || [])[q.answer - 1];
+    var t = plainText(typeof o === "string" ? o : "");
+    return (q.answer || 1) + "번" + (t ? ", " + t : "");
+  }
+  function localScript(q) {
+    var head = String(q.subject || "").replace(/^제(\d)과목\s*/, "$1과목 ");
+    var where = (head + " " + (q.unit || "")).trim();
+    var sents = (plainText(q.explanation).match(/[^.!?]+[.!?]?/g) || [])
+      .map(function (s) { return s.trim(); }).filter(Boolean);
+    var body = "";
+    for (var i = 0; i < sents.length; i++) {
+      if (body && body.length + sents[i].length > 200) break;
+      body += (body ? " " : "") + sents[i];
+    }
+    if (body && !/[.!?]$/.test(body)) body += ".";
+    return [where ? where + " 문제입니다." : "다음 문제입니다.", body,
+      "정답은 " + answerTextOf(q) + " 입니다.",
+      "시험에서는 이 개념의 표현을 그대로 기억해 두세요."]
+      .filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+  }
+  function postJson(url, payload, timeoutMs) {
+    var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) { } }, timeoutMs || 12000) : null;
+    var opts = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload || {}) };
+    if (ctl) opts.signal = ctl.signal;
+    return fetch(url, opts).then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }, function (e) { if (timer) clearTimeout(timer); throw e; });
+  }
+  function fetchScript(q) {
+    if (q.__script) return Promise.resolve(q.__script);
+    var local = localScript(q);
+    var body = {
+      id: q.id, subject: q.subject, unit: q.unit, stem: plainText(q.stem),
+      answer_text: answerTextOf(q), explanation: plainText(q.explanation)
+    };
+    if (D.settings.geminiKey) body.api_key = D.settings.geminiKey;
+    return postJson("/api/wrong-concept-script", body, 12000)
+      .then(function (d) {
+        var s = d && d.script ? String(d.script).trim() : "";
+        if (!s) return local;
+        q.__script = s;
+        return s;
+      })
+      .catch(function () { return local; });
+  }
+  function fetchTts(text, rate) {
+    var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) { } }, 25000) : null;
+    var opts = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text, rate: speakRate(rate) }) };
+    if (ctl) opts.signal = ctl.signal;
+    return fetch("/api/tts", opts).then(function (r) {
+      if (timer) clearTimeout(timer);
+      if (!r.ok) throw new Error("TTS " + r.status);
+      return r.blob();
+    }, function (e) { if (timer) clearTimeout(timer); throw e; }).then(function (b) {
+      if (!b || b.size < 800) throw new Error("TTS 빈 응답");
+      return URL.createObjectURL(b);
+    });
+  }
+  function listenPrepare(i) {
+    if (!PL) return Promise.reject(new Error("closed"));
+    var it = PL.items[i];
+    if (!it) return Promise.reject(new Error("noitem"));
+    var key = it.id + "@" + PL.rate;
+    var hit = PL.cache[key];
+    if (hit && hit.url && hit.script) return Promise.resolve(hit);
+    if (hit && hit.promise) return hit.promise;
+    var entry = { script: it.__script || null, url: null, promise: null };
+    var rate = PL.rate;
+    entry.promise = fetchScript(it).then(function (script) {
+      entry.script = script;
+      if (PL && PL.idx === i) renderPlayer();
+      return fetchTts(script, rate);
+    }).then(function (url) {
+      entry.url = url;
+      entry.promise = null;
+      return entry;
+    }).catch(function (err) {
+      entry.promise = null;
+      entry.error = err;
+      throw err;
+    });
+    PL.cache[key] = entry;
+    return entry.promise;
+  }
+  function listenPrefetch(i) {
+    if (!PL) return;
+    var n = PL.items.length;
+    [1, 2].forEach(function (d) {
+      var j = i + d;
+      if (j >= n) {
+        if (!PL.loop) return;
+        j = j % n;
+      }
+      if (j === i) return;
+      var it = PL.items[j];
+      var hit = PL.cache[it.id + "@" + PL.rate];
+      if (hit && (hit.url || hit.promise)) return;
+      listenPrepare(j).catch(function () { });
+    });
+  }
+  function clientSpeak(text) {
+    try {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return false;
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR";
+      u.rate = 1;
+      window.speechSynthesis.speak(u);
+      return true;
+    } catch (e) { return false; }
+  }
+  function listenPlay(i, auto) {
+    if (!PL) return;
+    var n = PL.items.length;
+    i = ((i % n) + n) % n;
+    PL.idx = i;
+    var seq = ++PL.seq;
+    PL.loading = true;
+    PL.status = "";
+    renderPlayer();
+    updateMediaSession();
+    listenPrepare(i).then(function (entry) {
+      if (!PL || seq !== PL.seq) return;
+      PL.loading = false;
+      try { PL.audio.src = entry.url; } catch (e) { }
+      PL.audio.playbackRate = 1;
+      if (auto !== false) {
+        var p = PL.audio.play();
+        if (p && p.catch) p.catch(function () { if (PL) { PL.status = "가운데 버튼을 눌러 재생하세요"; renderPlayer(); } });
+      }
+      renderPlayer();
+      listenPrefetch(i);
+    }).catch(function () {
+      if (!PL || seq !== PL.seq) return;
+      PL.loading = false;
+      var it = PL.items[i];
+      PL.status = "서버 음성이 잠시 안 되네요 — 기기 음성으로 읽어 줍니다";
+      renderPlayer();
+      clientSpeak(it.__script || localScript(it));
+    });
+  }
+  function listenToggle() {
+    if (!PL) return;
+    if (PL.loading) return;
+    if (PL.audio.paused) {
+      var p = PL.audio.play();
+      if (p && p.catch) p.catch(function () { });
+    } else {
+      PL.audio.pause();
+    }
+  }
+  function listenAdvance() {
+    if (!PL) return;
+    var next = PL.idx + 1;
+    if (next >= PL.items.length) {
+      if (!PL.loop) { PL.status = "마지막 문제까지 들었습니다"; renderPlayer(); return; }
+      next = 0;
+    }
+    listenPlay(next, true);
+  }
+  function listenSetRate(r) {
+    if (!PL) return;
+    if (RATES.indexOf(r) < 0) r = 1.2;
+    if (PL.rate === r) return;
+    PL.rate = r;
+    audioPrefs().rate = r; save();
+    listenPlay(PL.idx, true);
+  }
+  function listenToggleLoop() {
+    if (!PL) return;
+    PL.loop = !PL.loop;
+    audioPrefs().loop = PL.loop; save();
+    renderPlayer();
+    toast(PL.loop ? "전체 반복 켜짐" : "전체 반복 꺼짐");
+  }
+  function listenScriptOf(i) {
+    var it = PL && PL.items[i];
+    if (!it) return "";
+    var hit = PL.cache[it.id + "@" + PL.rate];
+    return (hit && hit.script) || it.__script || localScript(it);
+  }
+  function renderPlayer() {
+    if (!PL) return;
+    var n = PL.items.length, it = PL.items[PL.idx];
+    var set = function (sel, txt) { var el = $(sel); if (el && el.textContent !== txt) el.textContent = txt; };
+    set("#pCount", (PL.idx + 1) + " / " + n);
+    var meta = $("#pMeta");
+    if (meta) {
+      meta.innerHTML = '<span class="pill">' + esc(subjectShort(it.subject)) + '</span>' +
+        '<span class="pill">' + esc(it.unit || "") + '</span>' +
+        '<span class="pill">' + esc(it.id) + '</span>' +
+        '<span class="pill ' + (PL.rate >= 1.4 ? "warn" : "") + '">' + PL.rate.toFixed(1) + 'x</span>';
+    }
+    var sc = $("#pScript");
+    if (sc) {
+      var txt = listenScriptOf(PL.idx);
+      if (sc.textContent !== txt) sc.textContent = txt;
+    }
+    var playBtn = $("#pPlay");
+    if (playBtn) {
+      var want = (PL.playing ? "⏸" : "▶") + "<span>" + (PL.playing ? "일시정지" : "재생") + "</span>";
+      if (playBtn.dataset.state !== (PL.playing ? "p" : "s")) {
+        playBtn.innerHTML = want;
+        playBtn.dataset.state = PL.playing ? "p" : "s";
+      }
+    }
+    var st = $("#pStatus");
+    if (st) st.textContent = PL.loading ? "음성 준비 중…" : (PL.status || (PL.loop ? "전체 반복 · 다음 문제로 자동 진행" : ""));
+    Array.prototype.forEach.call(document.querySelectorAll("#pRates .prate"), function (b) {
+      b.classList.toggle("active", Math.abs(parseFloat(b.dataset.rate) - PL.rate) < 0.01);
+    });
+    var lb = $("#pLoopBtn");
+    if (lb) lb.classList.toggle("on", !!PL.loop);
+    var pf = $("#pFill");
+    if (pf) {
+      var d = PL.audio.duration || 0;
+      pf.style.width = d ? Math.min(100, (PL.audio.currentTime / d) * 100) + "%" : "0%";
+    }
+  }
+  function updateMediaSession() {
+    if (!("mediaSession" in navigator) || !PL) return;
+    var it = PL.items[PL.idx];
+    try {
+      if (typeof MediaMetadata === "function") {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: (it.unit ? it.unit + " · " : "") + it.id,
+          artist: subjectShort(it.subject),
+          album: "펀드 오답 개념 듣기"
+        });
+      }
+      navigator.mediaSession.playbackState = PL.playing ? "playing" : "paused";
+    } catch (e) { }
+  }
+  function setupMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      navigator.mediaSession.setActionHandler("play", function () { if (PL && PL.audio.paused) listenToggle(); });
+      navigator.mediaSession.setActionHandler("pause", function () { if (PL && !PL.audio.paused) listenToggle(); });
+      navigator.mediaSession.setActionHandler("previoustrack", function () { if (PL) listenPlay(PL.idx - 1, true); });
+      navigator.mediaSession.setActionHandler("nexttrack", function () { if (PL) listenPlay(PL.idx + 1, true); });
+      navigator.mediaSession.setActionHandler("stop", function () { listenClose(); });
+    } catch (e) { }
+  }
+  function openPlayerDom() {
+    var root = $("#modal-root");
+    root.innerHTML =
+      '<div class="player" id="player" role="dialog" aria-label="오답 개념 듣기">' +
+      '<div class="player-top">' +
+      '<button class="pclose" id="pClose" aria-label="닫기">✕</button>' +
+      '<span class="pcount" id="pCount">1 / 1</span>' +
+      '<button class="pclose" id="pLoopBtn" aria-label="전체 반복">🔁</button>' +
+      '</div>' +
+      '<div class="player-body">' +
+      '<div class="pmeta" id="pMeta"></div>' +
+      '<div class="pscript" id="pScript"></div>' +
+      '<div class="pbar"><i id="pFill"></i></div>' +
+      '<div class="pstatus tiny" id="pStatus"></div>' +
+      '</div>' +
+      '<div class="pctl">' +
+      '<button class="pbtn" id="pPrev" aria-label="이전 문제">⏮<span>이전</span></button>' +
+      '<button class="pbtn main" id="pPlay" aria-label="재생">▶<span>재생</span></button>' +
+      '<button class="pbtn" id="pNext" aria-label="다음 문제">⏭<span>다음</span></button>' +
+      '</div>' +
+      '<div class="pbot" id="pRates">' +
+      RATES.map(function (r) {
+        return '<button class="prate" data-rate="' + r + '">' + r.toFixed(1) + 'x</button>';
+      }).join("") +
+      '</div></div>';
+    document.body.classList.add("player-open");
+    $("#pClose").addEventListener("click", listenClose);
+    $("#pLoopBtn").addEventListener("click", listenToggleLoop);
+    $("#pPlay").addEventListener("click", listenToggle);
+    $("#pPrev").addEventListener("click", function () { if (PL) listenPlay(PL.idx - 1, true); });
+    $("#pNext").addEventListener("click", function () { if (PL) listenPlay(PL.idx + 1, true); });
+    Array.prototype.forEach.call(document.querySelectorAll("#pRates .prate"), function (b) {
+      b.addEventListener("click", function () { listenSetRate(parseFloat(b.dataset.rate)); });
+    });
+  }
+  function listenStart(items, idx) {
+    items = (items || []).filter(Boolean);
+    if (!items.length) { toast("들을 오답이 없습니다. 문제를 풀고 틀린 문제가 쌓이면 여기서 들을 수 있어요."); return; }
+    if (PL) listenClose();
+    var prefs = audioPrefs();
+    PL = {
+      items: items, idx: 0, rate: prefs.rate, loop: prefs.loop, playing: false,
+      loading: false, status: "", cache: {}, seq: 0, speakCount: 0,
+      audio: (typeof Audio === "function" ? new Audio() : document.createElement("audio"))
+    };
+    PL.audio.preload = "auto";
+    PL.audio.addEventListener("play", function () { if (PL) { PL.playing = true; renderPlayer(); updateMediaSession(); } });
+    PL.audio.addEventListener("pause", function () { if (PL) { PL.playing = false; renderPlayer(); updateMediaSession(); } });
+    PL.audio.addEventListener("ended", function () { if (PL) listenAdvance(); });
+    PL.audio.addEventListener("timeupdate", function () { if (PL) renderPlayer(); });
+    PL.audio.addEventListener("error", function () { if (PL) { PL.status = "음성을 재생하지 못했습니다"; renderPlayer(); } });
+    openPlayerDom();
+    listenPlay(Math.max(0, Math.min(idx || 0, items.length - 1)), true);
+  }
+  function listenClose() {
+    if (!PL) return;
+    try { PL.audio.pause(); } catch (e) { }
+    try { PL.audio.removeAttribute("src"); PL.audio.load(); } catch (e) { }
+    Object.keys(PL.cache).forEach(function (k) {
+      var u = PL.cache[k] && PL.cache[k].url;
+      if (u) { try { URL.revokeObjectURL(u); } catch (e) { } }
+    });
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { }
+    PL = null;
+    $("#modal-root").innerHTML = "";
+    document.body.classList.remove("player-open");
+    if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "none"; } catch (e) { } }
+  }
+  function allWrongItems() {
+    return Object.keys(D.wrong).map(qById).filter(Boolean).sort(function (a, b) {
+      return (subjectNo(a.subject) - subjectNo(b.subject)) ||
+        String(a.unit || "").localeCompare(String(b.unit || "")) ||
+        ((a.no || 0) - (b.no || 0));
+    });
+  }
+  function listenList() {
+    var items = wrongItems();
+    var onlyWrong = items.filter(function (q) { return !!D.wrong[q.id]; });
+    return onlyWrong.length ? onlyWrong : items;
+  }
+
   /* ---------------- 렌더 ---------------- */
   function render() {
     if (!QS.length) { app.innerHTML = '<div class="card empty" style="margin-top:26px"><span class="spinner"></span> 문제은행을 불러오는 중…</div>'; return; }
@@ -1185,6 +1550,7 @@
   });
 
   /* ---------------- 시작 ---------------- */
+  setupMediaSession();
   checkHealth().then(function () {
     loadQuestions().then(function () {
       if (D.active && resumeExam()) return;

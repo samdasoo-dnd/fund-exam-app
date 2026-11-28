@@ -367,3 +367,70 @@ p { margin: 0; }
   .omr .grid { grid-template-columns: repeat(5, 1fr); }
   .hero { padding: 18px 0 4px; }
 }
+
+/* ---------------- 🎧 오답 개념 듣기 (운전 모드) ---------------- */
+.listen-banner {
+  display: flex; align-items: center; gap: 14px; width: 100%;
+  margin: 14px 0 2px; padding: 15px 16px; text-align: left;
+  border-radius: var(--radius); border: 1px solid rgba(56,189,248,.38);
+  background: linear-gradient(135deg, rgba(56,189,248,.20), rgba(14,165,233,.06));
+  color: var(--ink); box-shadow: var(--shadow);
+}
+.listen-banner:active { transform: translateY(1px); }
+.listen-banner .ic { font-size: 26px; line-height: 1; }
+.listen-banner .txt { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.listen-banner .txt b { font-size: 16px; color: #fff; }
+.listen-banner .txt span { font-size: 12.5px; color: var(--ink-dim); }
+.listen-banner em { font-style: normal; font-size: 18px; color: var(--accent); }
+.listen-banner.off { opacity: .62; border-style: dashed; background: rgba(15,34,64,.55); }
+.listen-btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%;
+  padding: 13px; margin: 2px 0 12px; border-radius: 14px;
+  border: 1px solid rgba(56,189,248,.4); color: #dff4ff; font-size: 14px;
+  background: linear-gradient(135deg, rgba(56,189,248,.2), rgba(14,165,233,.07));
+}
+.listen-btn b { font-size: 16px; }
+.listen-btn:active { transform: translateY(1px); }
+
+body.player-open { overflow: hidden; }
+#modal-root .player {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(700px 420px at 50% -10%, rgba(56,189,248,.16), transparent 60%),
+    #050f22; color: var(--ink);
+}
+.player-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pclose {
+  width: 44px; height: 44px; border-radius: 12px; font-size: 17px;
+  background: rgba(255,255,255,.06); border: 1px solid var(--line); color: var(--ink-dim);
+  display: flex; align-items: center; justify-content: center;
+}
+.pclose.on { color: var(--accent); border-color: rgba(56,189,248,.55); background: rgba(56,189,248,.16); }
+.pcount { font-size: 14px; color: var(--ink-dim); font-variant-numeric: tabular-nums; letter-spacing: .05em; }
+.player-body { flex: 1; display: flex; flex-direction: column; gap: 12px; justify-content: center; min-height: 0; }
+.pmeta { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.pscript {
+  flex: 1; overflow-y: auto; font-size: 19px; line-height: 1.68; letter-spacing: -.01em;
+  color: #f2f8ff; padding: 2px; -webkit-overflow-scrolling: touch;
+}
+@media (min-width: 560px) { .pscript { font-size: 23px; } }
+.pbar { height: 5px; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.pbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), #22d3ee); transition: width .2s linear; }
+.pstatus { min-height: 17px; text-align: center; color: var(--ink-mute); }
+.pctl { display: grid; grid-template-columns: 1fr 1.45fr 1fr; gap: 10px; align-items: center; }
+.pbtn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  height: 74px; border-radius: 18px; font-size: 24px; color: var(--ink);
+  border: 1px solid var(--line-strong); background: rgba(18,41,76,.85);
+}
+.pbtn span { font-size: 11.5px; color: var(--ink-dim); }
+.pbtn.main { height: 92px; font-size: 34px; color: #041225; border-color: transparent;
+  background: linear-gradient(135deg, var(--accent), var(--accent-deep)); box-shadow: 0 10px 26px rgba(14,165,233,.35); }
+.pbtn.main span { color: #062037; font-weight: 600; }
+.pbtn:active { transform: translateY(1px); }
+.pbot { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.prate { padding: 9px 17px; border-radius: 99px; font-size: 13px; color: var(--ink-dim);
+  border: 1px solid var(--line); background: rgba(15,34,64,.8); }
+.prate.active { background: rgba(56,189,248,.18); border-color: rgba(56,189,248,.5); color: #dff4ff; }
